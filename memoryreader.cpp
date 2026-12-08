@@ -7,6 +7,7 @@
 MemoryReader::MemoryReader(QObject *parent) : QObject(parent) {
     mem_richpresence = nullptr;
     rpState = 0;
+    oldRP = {};
     uniqueMemoryAddresses.clear();
     achievementTriggers.clear();
     achievementModel = AchievementModel::instance();
@@ -27,11 +28,12 @@ void MemoryReader::initTriggers(const QList<AchievementInfo>& achievements, cons
 
     achievementTriggers.clear();
     rpState = 0;
+    oldRP = {};
 
     QMap<unsigned int, unsigned int> uniqueAddresses;
     for (const AchievementInfo& achievement : achievements)
     {
-        if(achievement.id == 101000001)
+        if(achievement.id == 101000001 || achievement.unlocked)
             continue;
         QByteArray data = achievement.mem_addr.toLocal8Bit();
         const char* mem_addr = data.constData();
@@ -371,12 +373,13 @@ bool MemoryReader::processFrames(QByteArray& data, uint& frames, bool& customFir
 
     if(mem_richpresence != nullptr)
     {
-        char output[256];
-        int new_state = rc_evaluate_richpresence(&mem_richpresence->richpresence, output, sizeof(output), peek, &mem, nullptr);
-        if(new_state != rpState)
+        std::array<char, 256> output{};
+        int new_state = rc_evaluate_richpresence(&mem_richpresence->richpresence, output.data(), output.size(), peek, &mem, nullptr);
+        if(std::strcmp(output.data(), oldRP.data()) != 0 || rpState != new_state)
         {
+            oldRP = output;
             rpState = new_state;
-            emit updateRichPresence(QByteArray(output));
+            emit updateRichPresence(QByteArray(output.data()));
         }
     }
 
@@ -423,55 +426,6 @@ bool MemoryReader::processFrames(QByteArray& data, uint& frames, bool& customFir
             if (old_state == RC_TRIGGER_STATE_PRIMED)
             {
                 setAchievementInfo(it.key(), Primed, false);
-                auto* main = trigger->requirement;
-                int i = 1;
-                qDebug() << "Main";
-                for(; main != nullptr; main = main->next)
-                {
-                    auto* con = main->conditions;
-                    qDebug() << "ID:" << i;
-                    int c = 1;
-                    for (; con != nullptr; con = con->next)
-                    {
-                        bool cond_true = (con->is_true & 0x01) != 0;
-                        bool caused_reset = (con->is_true & 0x02) != 0;
-                        qDebug()
-                        << "C:" << c
-                        << "Type:" << con->type
-                        << "Hits:" << con->current_hits
-                        << "Req:" << con->required_hits
-                        << "is_true:" << con->is_true
-                        << "CondTrue:" << cond_true
-                        << "CausedReset:" << caused_reset;
-
-                        ++c;
-                    }
-                }
-                qDebug() << "Sub";
-                auto* sub = trigger->alternative;
-                i = 1;
-                for(; sub != nullptr; sub = sub->next)
-                {
-                    auto* con = sub->conditions;
-                    qDebug() << "ID:" << i;
-                    int c = 1;
-                    for (; con != nullptr; con = con->next)
-                    {
-                        bool cond_true = (con->is_true & 0x01) != 0;
-                        bool caused_reset = (con->is_true & 0x02) != 0;
-                        qDebug()
-                        << "C:" << c
-                        << "Type:" << con->type
-                        << "Hits:" << con->current_hits
-                        << "Req:" << con->required_hits
-                        << "is_true:" << con->is_true
-                        << "CondTrue:" << cond_true
-                        << "CausedReset:" << caused_reset;
-
-                        ++c;
-                    }
-                    ++i;
-                }
             }
 
             switch (new_state)

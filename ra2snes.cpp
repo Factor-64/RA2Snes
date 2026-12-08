@@ -27,14 +27,20 @@ ra2snes::ra2snes(QObject *parent)
     waitTimer = new QTimer(this);
     crashTimer = new QTimer(this);
     richTimer = new QTimer(this);
+    checkTimer = new QTimer(this);
     frameTimer = new QElapsedTimer();
     waitTimer->setTimerType(Qt::PreciseTimer);
     waitTimer->setSingleShot(true);
     crashTimer->setSingleShot(true);
     richTimer->setSingleShot(true);
+    checkTimer->setSingleShot(true);
 
     connect(waitTimer, &QTimer::timeout, this, [=]() {
         onUsb2SnesStateChanged();
+    });
+
+    connect(checkTimer, &QTimer::timeout, this, [=]() {
+        evaluateFrameData();
     });
 
     connect(crashTimer, &QTimer::timeout, this, [=]() {
@@ -53,6 +59,8 @@ ra2snes::ra2snes(QObject *parent)
             crashTimer->start(5000);
         else
             crashTimer->start(10000);
+        if(checkTimer->isActive())
+            checkTimer->stop();
     });
 
     connect(richTimer, &QTimer::timeout, this, [=]() {
@@ -74,6 +82,8 @@ ra2snes::ra2snes(QObject *parent)
             crashTimer->stop();
         if(richTimer->isActive())
             richTimer->stop();
+        if(checkTimer->isActive())
+            checkTimer->stop();
         raclient->clearAchievements();
         raclient->clearGame();
         raclient->sendGameData();
@@ -104,6 +114,10 @@ ra2snes::ra2snes(QObject *parent)
         {
             if(crashTimer->isActive())
                 crashTimer->stop();
+            if(richTimer->isActive())
+                richTimer->stop();
+            if(checkTimer->isActive())
+                checkTimer->stop();
             raclient->clearAchievements();
             raclient->clearGame();
             raclient->sendGameData();
@@ -225,6 +239,8 @@ void ra2snes::onUsb2SnesInfoDone(Usb2Snes::DeviceInfo infos)
             raclient->clearGame();
             if(richTimer->isActive())
                 richTimer->stop();
+            if(checkTimer->isActive())
+                checkTimer->stop();
             if(m_gameLoaded)
                 raclient->sendGameData();
             m_gameLoaded = false;
@@ -338,6 +354,9 @@ void ra2snes::onUsb2SnesGetAddressesDataReceived()
 void ra2snes::evaluateFrameData()
 {
     //qDebug() << frameQueue.size();
+    if(checkTimer->isActive())
+        checkTimer->stop();
+    checkTimer->start(16);
     if(frameQueue.empty()) return;
     auto frameData = frameQueue.head();
     auto& data = frameData.first;
@@ -1044,6 +1063,8 @@ ra2snes::~ra2snes()
         crashTimer->stop();
     if(richTimer->isActive())
         richTimer->stop();
+    if(checkTimer->isActive())
+        checkTimer->stop();
     delete reader;
     delete usb2snes;
 }

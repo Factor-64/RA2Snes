@@ -12,7 +12,7 @@ ApplicationWindow {
     title: "RA2Snes - Banner"
 
     Shortcut {
-        sequence: StandardKey.Cancel
+        sequences: [StandardKey.FullScreen]
         onActivated: {
             if (banner.visibility === Window.FullScreen)
                 banner.visibility = Window.Windowed
@@ -276,7 +276,7 @@ ApplicationWindow {
         unlockedTime.text = achievement.timeUnlockedString;
         content1.visible = false;
         if(len > 1)
-            queueTimer.interval = 1500;
+            queueTimer.interval = 3000;
         queueTimer.restart();
     }
 

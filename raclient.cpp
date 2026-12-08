@@ -520,15 +520,15 @@ void RAClient::handleStartSessionResponse(const QJsonObject& jsonObject)
             for(int i = 0; i < ach_list.size(); ++i)
             {
                 auto& achievement = ach_list[i];
-                if(achievement.type == "progression")
-                    progressionMap[achievement.id] = achievement.unlocked;
-                else if(achievement.type == "win_condition")
-                    winMap[achievement.id] = achievement.unlocked;
                 if(unlock["ID"].toInt() == achievement.id)
                 {
                     achievement_model->setUnlockedState(i, true, QDateTime::fromSecsSinceEpoch(unlock["When"].toInt()));
                     gameinfo_model->updatePointCount(achievement.points);
                 }
+                if(achievement.type == "progression")
+                    progressionMap[achievement.id] = achievement.unlocked;
+                else if(achievement.type == "win_condition")
+                    winMap[achievement.id] = achievement.unlocked;
             }
         }
         else --complete;
@@ -545,23 +545,32 @@ bool RAClient::isGameBeaten()
     //qDebug() << winMap;
     if(progressionMap.empty() || achievement_model->rowCount() < 1)
         return false;
-    for(auto it = progressionMap.constBegin(); it != progressionMap.constEnd(); ++it) {
-        if(!it.value()) {
+    for(auto it = progressionMap.constBegin(); it != progressionMap.constEnd(); ++it)
+    {
+        if(!it.value())
+        {
             gameinfo_model->beaten(false);
             return false;
         }
     }
-    for(auto it = winMap.constBegin(); it != winMap.constEnd(); ++it) {
-        if(it.value()) {
-            gameinfo_model->beaten(true);
-            QJsonObject gameData;
-            gameData["title"] = gameinfo_model->title();
-            gameData["id"] = (int)gameinfo_model->id();
-            gameData["timestamp"] = QDateTime::currentDateTime().toString(Qt::ISODate);
-
-            sendToWebSocket("game_beaten", gameData);
-            return true;
+    int wins = 0;
+    for(auto it = winMap.constBegin(); it != winMap.constEnd(); ++it)
+    {
+        if(it.value())
+        {
+            ++wins;
         }
+    }
+    if(wins == winMap.size())
+    {
+        gameinfo_model->beaten(true);
+        QJsonObject gameData;
+        gameData["title"] = gameinfo_model->title();
+        gameData["id"] = static_cast<int>(gameinfo_model->id());
+        gameData["timestamp"] = QDateTime::currentDateTime().toString(Qt::ISODate);
+
+        sendToWebSocket("game_beaten", gameData);
+        return true;
     }
     gameinfo_model->beaten(false);
     return false;

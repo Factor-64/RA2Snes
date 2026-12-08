@@ -42,14 +42,14 @@ ApplicationWindow {
     }
 
     Shortcut {
-        sequence: [StandardKey.Cancel]
+        sequences: [StandardKey.FullScreen]
         onActivated: {
             mainWindow.toggleFullScreen();
         }
     }
 
     Shortcut {
-        sequences: ["Ctrl+=","Ctrl++"]
+        sequences: [StandardKey.ZoomIn, "Ctrl+="]
         onActivated: {
             if(mainGroup.scale < 2)
                 mainGroup.scale += 0.25
@@ -57,7 +57,7 @@ ApplicationWindow {
     }
 
     Shortcut {
-        sequence: "Ctrl+-"
+        sequences: [StandardKey.ZoomOut]
         onActivated: {
             if(mainGroup.scale > 0.25)
                 mainGroup.scale -= 0.25
@@ -65,7 +65,7 @@ ApplicationWindow {
     }
 
     Shortcut {
-        sequence: "Ctrl+0"
+        sequences: ["Ctrl+0"]
         onActivated: {
             mainGroup.scale = 1
         }
@@ -233,7 +233,7 @@ ApplicationWindow {
 
         Connections {
             target: AchievementModel
-            function onUnlockedChanged()
+            function onUnlockedChanged(index)
             {
                 unlockSounds.playRandomSound(folderModelUnlocked);
             }

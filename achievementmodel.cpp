@@ -143,7 +143,7 @@ AchievementInfo* AchievementModel::unlockAchievement(const unsigned int& id, con
 
     QModelIndex index = createIndex(i, 0);
     emit dataChanged(index, index, {UnlockedRole, TimeUnlockedRole, TimeUnlockedStringRole, ValueRole, PercentRole});
-    emit unlockedChanged();
+    emit unlockedChanged(i);
 
     return &a;
 }

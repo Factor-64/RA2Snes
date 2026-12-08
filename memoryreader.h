@@ -33,7 +33,8 @@ private:
     AchievementModel* achievementModel;
     RAClient* raclient;
     rc_richpresence_with_memrefs_t* mem_richpresence;
-    int rpState;
+    std::array<char, 256> oldRP{};
+    int rpState{};
 };
 
 

@@ -55,7 +55,7 @@ public:
     void setAchievements(const QList<AchievementInfo>& list);
 
 signals:
-    void unlockedChanged();
+    void unlockedChanged(int index);
     void primedChanged(const QUrl& badgeUrl, const bool& p);
     void valueChanged(const QUrl& badgeUrl, const unsigned int& value, const unsigned int& total);
 

@@ -139,6 +139,7 @@ private:
     QQueue<QPair<QByteArray, unsigned int>> frameQueue;
     QDateTime millisecPassed;
     QTimer* waitTimer;
+    QTimer* checkTimer;
     unsigned int programTime;
     unsigned int vgetTime;
 };
