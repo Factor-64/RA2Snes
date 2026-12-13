@@ -170,7 +170,7 @@ ra2snes::ra2snes(QObject *parent)
         emit enableModeSwitching();
         frameQueue.clear();
         //qDebug() << "INIT TRIGGERS";
-        reader->initTriggers(raclient->getAchievementModel()->getAchievements(), raclient->getRichPresence(), usb2snes->getRamSizeData(), m_customFirmware);
+        reader->initTriggers(raclient->getRichPresence(), usb2snes->getRamSizeData(), m_customFirmware);
         uniqueMemoryAddresses = reader->getUniqueMemoryAddresses();
         //qDebug() << "Unique Addresses:" << uniqueMemoryAddresses;
         if(uniqueMemoryAddresses.isEmpty())

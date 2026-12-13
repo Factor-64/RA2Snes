@@ -13,7 +13,7 @@ class MemoryReader : public QObject {
 
 public:
     explicit MemoryReader(QObject *parent = nullptr);
-    void initTriggers(const QList<AchievementInfo>& achievements, const QString& richPresence, const unsigned int& ramSize, const bool customFirmware);
+    void initTriggers(const QString& richPresence, const unsigned int& ramSize, const bool customFirmware);
     QList<QPair<unsigned int, unsigned int>> getUniqueMemoryAddresses();
     void writeMemory(QByteArray& data);
     bool processFrames(uint frames);
@@ -29,8 +29,6 @@ private:
     void mergeAddresses(const unsigned int blockSize);
     QList<QPair<unsigned int, unsigned int>> uniqueMemoryAddresses;
     QMap<unsigned int, rc_trigger_with_memrefs_t*> achievementTriggers;
-    QMap<unsigned int, unsigned int> addressMap;
-    QMap<unsigned int, int> addressCounts;
     AchievementModel* achievementModel;
     RAClient* raclient;
     rc_richpresence_with_memrefs_t* mem_richpresence;

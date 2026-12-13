@@ -16,8 +16,9 @@ MemoryReader::MemoryReader(QObject *parent) : QObject(parent) {
     raclient = RAClient::instance();
 }
 
-void MemoryReader::initTriggers(const QList<AchievementInfo>& achievements, const QString& richPresence, const unsigned int& ramSize, const bool customFirmware)
+void MemoryReader::initTriggers(const QString& richPresence, const unsigned int& ramSize, const bool customFirmware)
 {
+    auto achievements = achievementModel->getAchievements();
     uniqueMemoryAddresses.clear();
     for (auto it = achievementTriggers.begin(); it != achievementTriggers.end(); ++it)
         free(it.value());
@@ -44,8 +45,9 @@ void MemoryReader::initTriggers(const QList<AchievementInfo>& achievements, cons
     oldRP = {};
 
     QMap<unsigned int, unsigned int> uniqueAddresses;
-    for (const AchievementInfo& achievement : achievements)
+    for (int i = 0; i < achievements.size(); ++i)
     {
+        const AchievementInfo& achievement = achievements[i];
         if(achievement.id == 101000001 || achievement.unlocked)
             continue;
         QByteArray data = achievement.mem_addr.toLocal8Bit();
@@ -213,60 +215,6 @@ static uint32_t peek(uint32_t address, uint32_t num_bytes, void* ud) {
     return 0;
 }
 
-bool MemoryReader::decrementAddressCounts(rc_memrefs_t &memrefs)
-{
-    bool update = false;
-    rc_memref_list_t* memref_list = &memrefs.memrefs;
-    for (; memref_list; memref_list = memref_list->next)
-    {
-        rc_memref_t* memref = memref_list->items;
-        const rc_memref_t* memref_end = memref + memref_list->count;
-        for (; memref < memref_end; ++memref)
-        {
-            unsigned int addr = addressMap[memref->address];
-
-            for (unsigned int i = 0; i < uniqueMemoryAddresses.size(); )
-            {
-                unsigned int blockStart = uniqueMemoryAddresses[i].first;
-                unsigned int blockSize = uniqueMemoryAddresses[i].second;
-                unsigned int blockEnd = (blockStart + blockSize) - 1;
-
-                if (addr >= blockStart && addr <= blockEnd)
-                {
-                    if (--addressCounts[addr] < 1)
-                    {
-                        if (blockSize > 1)
-                        {
-                            if (addr == blockStart)
-                            {
-                                update = true;
-                                uniqueMemoryAddresses[i].first++;
-                            }
-                            else if (addr == blockEnd)
-                            {
-                                update = true;
-                                uniqueMemoryAddresses[i].second--;
-                            }
-                        }
-                        else
-                        {
-                            update = true;
-                            uniqueMemoryAddresses.remove(i);
-                        }
-                        addressCounts.remove(addr);
-                    }
-
-                    //qDebug() << "ADDR:" << addr << "COUNT:" << addressCounts[addr];
-                    break;
-                }
-
-                ++i;
-            }
-        }
-    }
-    return update;
-}
-
 void MemoryReader::setAchievementInfo(const unsigned int& id, const AchievementInfoType& infotype, const int& value)
 {
     switch(infotype)
@@ -324,17 +272,16 @@ bool MemoryReader::processFrames(uint frames)
     //qDebug() << data.toHex(' ');
 
     //bool update = false;
+    achievementTriggers.removeIf([](const auto& it) {
+        return it.value() == nullptr;
+    });
+
     while(frames-- > 0)
     {
         QList<unsigned int> ids;
-        for (auto it = achievementTriggers.begin(); it != achievementTriggers.end();)
+        for (auto it = achievementTriggers.begin(); it != achievementTriggers.end(); ++it)
         {
             auto* entry = it.value();
-            if (!entry)
-            {
-                it = achievementTriggers.erase(it);
-                continue;
-            }
 
             rc_trigger_t* trigger = &entry->trigger;
 
@@ -360,10 +307,7 @@ bool MemoryReader::processFrames(uint frames)
             }
 
             if (new_state == old_state)
-            {
-                ++it;
                 continue;
-            }
 
             if (old_state == RC_TRIGGER_STATE_PRIMED)
             {
@@ -385,7 +329,6 @@ bool MemoryReader::processFrames(uint frames)
             default:
                 break;
             }
-            ++it;
         }
 
         for (auto id : ids)

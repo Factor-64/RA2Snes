@@ -42,23 +42,27 @@ void AchievementSortFilterProxyModel::sortByPercent() {
 }
 
 void AchievementSortFilterProxyModel::showOnlyMissable() {
+    beginFilterChange();
     missableFilterEnabled = true;
-    invalidateFilter();
+    endFilterChange();
 }
 
 void AchievementSortFilterProxyModel::hideUnlocked() {
+    beginFilterChange();
     unlockedFilterEnabled = true;
-    invalidateFilter();
+    endFilterChange();
 }
 
 void AchievementSortFilterProxyModel::clearMissableFilter() {
+    beginFilterChange();
     missableFilterEnabled = false;
-    invalidateFilter();
+    endFilterChange();
 }
 
 void AchievementSortFilterProxyModel::clearUnlockedFilter() {
+    beginFilterChange();
     unlockedFilterEnabled = false;
-    invalidateFilter();
+    endFilterChange();
 }
 
 bool AchievementSortFilterProxyModel::lessThan(const QModelIndex &left, const QModelIndex &right) const {
