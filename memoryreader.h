@@ -15,7 +15,8 @@ public:
     explicit MemoryReader(QObject *parent = nullptr);
     void initTriggers(const QList<AchievementInfo>& achievements, const QString& richPresence, const unsigned int& ramSize, const bool customFirmware);
     QList<QPair<unsigned int, unsigned int>> getUniqueMemoryAddresses();
-    bool processFrames(QByteArray& data, uint& frames, bool& customFirmware);
+    void writeMemory(QByteArray& data);
+    bool processFrames(uint frames);
     void resetRuntimeData();
 
 signals:
@@ -35,6 +36,7 @@ private:
     rc_richpresence_with_memrefs_t* mem_richpresence;
     std::array<char, 256> oldRP{};
     int rpState{};
+    memory_t mem;
 };
 
 

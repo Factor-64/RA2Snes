@@ -6,6 +6,8 @@
 
 MemoryReader::MemoryReader(QObject *parent) : QObject(parent) {
     mem_richpresence = nullptr;
+    mem.ram = nullptr;
+    mem.size = 0;
     rpState = 0;
     oldRP = {};
     uniqueMemoryAddresses.clear();
@@ -19,6 +21,17 @@ void MemoryReader::initTriggers(const QList<AchievementInfo>& achievements, cons
     uniqueMemoryAddresses.clear();
     for (auto it = achievementTriggers.begin(); it != achievementTriggers.end(); ++it)
         free(it.value());
+
+    if (mem.ram != nullptr)
+    {
+        delete[] mem.ram;
+        mem.ram = nullptr;
+        mem.size = 0;
+    }
+
+    constexpr uint32_t WRAM_SIZE = 256 * 1024;
+    mem.size = WRAM_SIZE + ramSize;
+    mem.ram = new uint8_t[mem.size];
 
     if(mem_richpresence != nullptr)
     {
@@ -72,9 +85,6 @@ void MemoryReader::initTriggers(const QList<AchievementInfo>& achievements, cons
 
             for (; memref < memref_end; ++memref)
             {
-                memref->address = (memref->address > 0x1FFFF)
-                                ? (memref->address % ramSize) + 0xE00000
-                                : memref->address + 0xF50000;
                 unsigned int requiredSize = memref->value.size + 1;
                 unsigned int &entry = uniqueAddresses[memref->address];
                 if (entry < requiredSize)
@@ -105,9 +115,6 @@ void MemoryReader::initTriggers(const QList<AchievementInfo>& achievements, cons
 
                 for (; memref < memref_end; ++memref)
                 {
-                    memref->address = (memref->address > 0x1FFFF)
-                                    ? (memref->address % ramSize) + 0xE00000
-                                    : memref->address + 0xF50000;
                     unsigned int requiredSize = memref->value.size + 1;
                     unsigned int &entry = uniqueAddresses[memref->address];
                     if (entry < requiredSize)
@@ -120,7 +127,10 @@ void MemoryReader::initTriggers(const QList<AchievementInfo>& achievements, cons
     //unsigned int total = 0;
     for(auto it = uniqueAddresses.begin(); it != uniqueAddresses.end(); ++it)
     {
-        uniqueMemoryAddresses.append(qMakePair(it.key(), it.value()));
+        uint addr = (it.key() > 0x1FFFF)
+        ? (it.key() % ramSize) + 0xE00000
+        : it.key() + 0xF50000;
+        uniqueMemoryAddresses.append(qMakePair(addr, it.value()));
         //total += it.value();
     }
     //qDebug() << uniqueMemoryAddresses << uniqueMemoryAddresses.size();
@@ -148,7 +158,7 @@ void MemoryReader::initTriggers(const QList<AchievementInfo>& achievements, cons
     //qDebug() << uniqueMemoryAddresses << uniqueMemoryAddresses.size();
     //qDebug() << uniqueMemoryAddresses.size() << total;
 
-    remapTriggerAddresses(false);
+    //remapTriggerAddresses(false);
 }
 
 void MemoryReader::mergeAddresses(unsigned int blockSize)
@@ -173,90 +183,6 @@ void MemoryReader::mergeAddresses(unsigned int blockSize)
             ++i;
         }
     }
-}
-
-void MemoryReader::remapTriggerAddresses(bool modified)
-{
-    //qDebug() << uniqueMemoryAddresses << uniqueMemoryAddresses.size();
-    addressCounts.clear();
-    QMap<unsigned int, unsigned int> temp;
-    for (auto it = achievementTriggers.begin(); it != achievementTriggers.end(); ++it)
-    {
-        rc_memrefs_t* memrefs = &it.value()->memrefs;
-        rc_memref_list_t* memref_list = &memrefs->memrefs;
-        for (; memref_list; memref_list = memref_list->next)
-        {
-            rc_memref_t* memref = memref_list->items;
-            const rc_memref_t* memref_end = memref + memref_list->count;
-
-            for (; memref < memref_end; ++memref)
-            {
-                unsigned int addr = modified ? addressMap[memref->address] : memref->address;
-                unsigned int memoryOffset = 0;
-
-                for (auto blockIt = uniqueMemoryAddresses.cbegin(); blockIt != uniqueMemoryAddresses.cend(); ++blockIt)
-                {
-                    unsigned int blockStart = blockIt->first;
-                    unsigned int blockSize = blockIt->second;
-                    unsigned int blockEnd = blockStart + blockSize;
-
-                    if (addr >= blockStart && addr < blockEnd)
-                    {
-                        unsigned int offsetInBlock = addr - blockStart;
-                        unsigned int finalOffset = memoryOffset + offsetInBlock;
-
-                        temp[finalOffset] = addr;
-                        addressCounts[addr]++;
-                        memref->address = finalOffset;
-
-                        break;
-                    }
-                    memoryOffset += blockSize;
-                }
-            }
-        }
-    }
-    if(mem_richpresence != nullptr)
-    {
-        rc_memrefs_t* memrefs = &mem_richpresence->memrefs;
-        rc_memref_list_t* memref_list = &memrefs->memrefs;
-        for (; memref_list; memref_list = memref_list->next)
-        {
-            rc_memref_t* memref = memref_list->items;
-            const rc_memref_t* memref_end = memref + memref_list->count;
-
-            for (; memref < memref_end; ++memref)
-            {
-                unsigned int addr = modified ? addressMap[memref->address] : memref->address;
-                unsigned int memoryOffset = 0;
-
-                for (auto blockIt = uniqueMemoryAddresses.cbegin(); blockIt != uniqueMemoryAddresses.cend(); ++blockIt)
-                {
-                    unsigned int blockStart = blockIt->first;
-                    unsigned int blockSize = blockIt->second;
-                    unsigned int blockEnd = blockStart + blockSize;
-
-                    if (addr >= blockStart && addr < blockEnd)
-                    {
-                        unsigned int offsetInBlock = addr - blockStart;
-                        unsigned int finalOffset = memoryOffset + offsetInBlock;
-
-                        temp[finalOffset] = addr;
-                        addressCounts[addr]++;
-                        memref->address = finalOffset;
-
-                        break;
-                    }
-                    memoryOffset += blockSize;
-                }
-            }
-        }
-    }
-
-    addressMap = temp;
-    //qDebug() << "ADDR MAP:" << addressMap << addressMap.size();
-    //qDebug() << "ADDR COUNTS:" << addressCounts << addressCounts.size();
-    //qDebug() << "UMA:" << uniqueMemoryAddresses << uniqueMemoryAddresses.size();
 }
 
 QList<QPair<unsigned int, unsigned int>> MemoryReader::getUniqueMemoryAddresses()
@@ -338,8 +264,6 @@ bool MemoryReader::decrementAddressCounts(rc_memrefs_t &memrefs)
             }
         }
     }
-    if (update)
-        remapTriggerAddresses(true);
     return update;
 }
 
@@ -362,14 +286,24 @@ void MemoryReader::setAchievementInfo(const unsigned int& id, const AchievementI
     }
 }
 
-bool MemoryReader::processFrames(QByteArray& data, uint& frames, bool& customFirmware)
+void MemoryReader::writeMemory(QByteArray& data)
 {
-    memory_t mem;
-    mem.ram = reinterpret_cast<uint8_t*>(data.data());
-    mem.size = data.size();
+    uint total = 0;
+    for(auto it = uniqueMemoryAddresses.begin(); it != uniqueMemoryAddresses.end(); ++it)
+    {
+        uint addr = it->first;
+        uint size = it->second;
+        if(addr >= 0xF50000)
+            addr -= 0xF50000;
+        else
+            addr -= 0xE00000;
+        if(total + size > static_cast<uint>(data.size()))
+            break;
 
-    //qDebug() << "DATA SIZE:" << data.size();
-    //qDebug() << data.toHex(' ');
+        if(addr + size <= mem.size)
+            memcpy(mem.ram + addr, data.data() + total, size);
+        total += size;
+    }
 
     if(mem_richpresence != nullptr)
     {
@@ -382,18 +316,23 @@ bool MemoryReader::processFrames(QByteArray& data, uint& frames, bool& customFir
             emit updateRichPresence(QByteArray(output.data()));
         }
     }
+}
+
+bool MemoryReader::processFrames(uint frames)
+{
+    //qDebug() << "DATA SIZE:" << data.size();
+    //qDebug() << data.toHex(' ');
 
     //bool update = false;
     while(frames-- > 0)
     {
         QList<unsigned int> ids;
-        for (auto it = achievementTriggers.begin(); it != achievementTriggers.end(); ++it)
+        for (auto it = achievementTriggers.begin(); it != achievementTriggers.end();)
         {
             auto* entry = it.value();
             if (!entry)
             {
                 it = achievementTriggers.erase(it);
-                --it;
                 continue;
             }
 
@@ -421,7 +360,10 @@ bool MemoryReader::processFrames(QByteArray& data, uint& frames, bool& customFir
             }
 
             if (new_state == old_state)
+            {
+                ++it;
                 continue;
+            }
 
             if (old_state == RC_TRIGGER_STATE_PRIMED)
             {
@@ -443,6 +385,7 @@ bool MemoryReader::processFrames(QByteArray& data, uint& frames, bool& customFir
             default:
                 break;
             }
+            ++it;
         }
 
         for (auto id : ids)
@@ -461,12 +404,21 @@ bool MemoryReader::processFrames(QByteArray& data, uint& frames, bool& customFir
 
 void MemoryReader::resetRuntimeData()
 {
-    for (auto it = achievementTriggers.begin(); it != achievementTriggers.end(); ++it)
+    for (auto it = achievementTriggers.begin(); it != achievementTriggers.end();)
     {
         auto* entry = it.value();
+        if(!entry)
+        {
+            it = achievementTriggers.erase(it);
+            continue;
+        }
         rc_trigger_t* trigger = &entry->trigger;
         rc_reset_trigger(trigger);
+        ++it;
     }
 
-    rc_reset_richpresence(&mem_richpresence->richpresence);
+    if(mem_richpresence != nullptr)
+    {
+        rc_reset_richpresence(&mem_richpresence->richpresence);
+    }
 }

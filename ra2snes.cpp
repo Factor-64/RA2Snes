@@ -356,21 +356,28 @@ void ra2snes::evaluateFrameData()
     //qDebug() << frameQueue.size();
     if(checkTimer->isActive())
         checkTimer->stop();
-    checkTimer->start(16);
-    if(frameQueue.empty()) return;
-    auto frameData = frameQueue.head();
-    auto& data = frameData.first;
-    auto& frames = frameData.second;
+    checkTimer->start(48);
+    static uint frames = 0;
+    uint temp = 0;
+    if(frames == 0 || frameQueue.size() > 20)
+    {
+        if(frameQueue.empty())
+            return;
+        reader->writeMemory(frameQueue.head().first);
+        frames = frameQueue.head().second;
+        frameQueue.dequeue();
+    }
     if(frames > 3)
     {
-        frames = 3;
-        frameQueue.head().second -= 3;
+        temp = 3;
+        frames -= 3;
     }
     else
     {
-        frameQueue.head().second -= frames;
+        temp = frames;
+        frames = 0;
     }
-    if(reader->processFrames(data, frames, m_customFirmware))
+    if(reader->processFrames(temp))
     {
         //if(!m_customFirmware)
         //    reader->initTriggers(raclient->getAchievementModel()->getAchievements(), raclient->getRichPresence(), usb2snes->getRamSizeData(), m_customFirmware);
@@ -381,10 +388,6 @@ void ra2snes::evaluateFrameData()
             //doThisTaskNext = SetupNMIData;
         doThisTaskNext = NoChecksNeeded;
     }
-    if(frameQueue.head().second < 1)
-        frameQueue.dequeue();
-    else if(frameQueue.size() > 20)
-        frameQueue.dequeue();
     //qDebug() << frameQueue.size();
 }
 
