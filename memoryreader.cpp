@@ -158,7 +158,7 @@ void MemoryReader::buildUniqueAddresses(rc_modified_memref_list_t* modified_memr
 
 void MemoryReader::rebuildUniqueAddresses()
 {
-    qDebug() << "BEFORE UA" << uniqueAddresses;
+    //qDebug() << "BEFORE UA" << uniqueAddresses;
     uniqueAddresses.clear();
     for(auto it = achievementTriggers.begin(); it != achievementTriggers.end(); ++it)
     {
@@ -173,7 +173,7 @@ void MemoryReader::rebuildUniqueAddresses()
     rc_modified_memref_list_t* modified_list = &mem_richpresence->memrefs.modified_memrefs;
     buildUniqueAddresses(modified_list);
     buildUniqueMemoryAddresses();
-    qDebug() << "AFTER UA" << uniqueAddresses;
+    //qDebug() << "AFTER UA" << uniqueAddresses;
 }
 
 void MemoryReader::buildUniqueMemoryAddresses()

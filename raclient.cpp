@@ -139,17 +139,17 @@ void RAClient::awardAchievement(const unsigned int& id, const QDateTime& achieve
     isGameMastered();
 
     QJsonObject achData;
-    achData["id"] = (int)id;
+    achData["id"] = static_cast<int>(id);
     achData["title"] = ach->title;
     achData["description"] = ach->description;
-    achData["points"] = (int)ach->points;
+    achData["points"] = static_cast<int>(ach->points);
     achData["type"] = ach->type;
     achData["badge_url"] = ach->badge_url.toString();
     achData["badge_locked_url"] = ach->badge_locked_url.toString();
     achData["badge_name"] = ach->badge_name;
     achData["achievement_link"] = ach->achievement_link.toString();
     achData["game_title"] = gameinfo_model->title();
-    achData["game_id"] = (int)gameinfo_model->id();
+    achData["game_id"] = static_cast<int>(gameinfo_model->id());
     achData["game_icon"] = gameinfo_model->image_icon_url().toString();
     achData["username"] = userinfo_model->username();
     achData["is_hardcore"] = userinfo_model->hardcore();
@@ -585,7 +585,7 @@ bool RAClient::isGameMastered()
         gameinfo_model->mastered(true);
         QJsonObject gameData;
         gameData["title"] = gameinfo_model->title();
-        gameData["id"] = (int)gameinfo_model->id();
+        gameData["id"] = static_cast<int>(gameinfo_model->id());
         gameData["timestamp"] = QDateTime::currentDateTime().toString(Qt::ISODate);
 
         sendToWebSocket("game_mastered", gameData);
