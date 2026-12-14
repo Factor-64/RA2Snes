@@ -173,14 +173,15 @@ ApplicationWindow {
 
     Connections {
         target: AchievementModel
-        function onPrimedChanged(badgeUrl) {
-            challenges.addChallengeIcons(badgeUrl, 0, 0);
+        function onPrimedChanged(badgeUrl, primed) {
+            challenges.addChallengeIcons(badgeUrl, Number(primed), 0);
         }
     }
 
     Connections {
         target: AchievementModel
         function onValueChanged(badgeUrl, value, total) {
+            //print("VALUE", badgeUrl, value, total);
             challenges.addChallengeIcons(badgeUrl, value, total);
         }
     }

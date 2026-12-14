@@ -25,7 +25,6 @@ void MemoryReader::initTriggers(const QString& richPresence, const unsigned int&
 {
     auto achievements = achievementModel->getAchievements();
     uniqueAddresses.clear();
-    addressesSeenSizes.clear();
     cfw = customFirmware;
     currentFrame = 0;
     for (auto it = achievementTriggers.begin(); it != achievementTriggers.end(); ++it)
@@ -180,6 +179,7 @@ void MemoryReader::rebuildUniqueAddresses()
 void MemoryReader::buildUniqueMemoryAddresses()
 {
     uniqueMemoryAddresses.clear();
+    addressesSeenSizes.clear();
     for(auto it = uniqueAddresses.begin(); it != uniqueAddresses.end(); ++it)
     {
         uint addr = (it.key() > 0x1FFFF)
@@ -423,10 +423,7 @@ bool MemoryReader::processFrames(uint frames)
     }
     if(rebuildUMA)
     {
-        qDebug() << "REBUILDING";
-        qDebug() << "BEFORE UMA" << uniqueMemoryAddresses;
         buildUniqueMemoryAddresses();
-        qDebug() << "AFTER UMA" << uniqueMemoryAddresses;
         return true;
     }
 
