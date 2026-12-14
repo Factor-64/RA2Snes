@@ -18,6 +18,7 @@ public:
     void writeMemory(QByteArray& data);
     bool processFrames(uint frames);
     void resetRuntimeData();
+    static uint32_t peek(uint32_t address, uint32_t num_bytes, void* ud);
 
 signals:
     void updateRichPresence(const QString& status);
@@ -27,7 +28,12 @@ private:
     bool decrementAddressCounts(rc_memrefs_t &memrefs);
     void remapTriggerAddresses(bool modified);
     void mergeAddresses(const unsigned int blockSize);
+    void buildUniqueMemoryAddresses();
+    void checkAddresses();
     QList<QPair<unsigned int, unsigned int>> uniqueMemoryAddresses;
+    QMap<unsigned int, unsigned int> uniqueAddresses;
+    QMap<unsigned int, unsigned int> addressesSeenSizes;
+    QMap<unsigned int, unsigned int> addressesSeenFrames;
     QMap<unsigned int, rc_trigger_with_memrefs_t*> achievementTriggers;
     AchievementModel* achievementModel;
     RAClient* raclient;
@@ -35,6 +41,10 @@ private:
     std::array<char, 256> oldRP{};
     int rpState{};
     memory_t mem;
+    uint sram_size;
+    bool rebuildUMA;
+    bool cfw;
+    uint currentFrame;
 };
 
 

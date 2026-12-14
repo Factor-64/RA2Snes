@@ -379,14 +379,7 @@ void ra2snes::evaluateFrameData()
     }
     if(reader->processFrames(temp))
     {
-        //if(!m_customFirmware)
-        //    reader->initTriggers(raclient->getAchievementModel()->getAchievements(), raclient->getRichPresence(), usb2snes->getRamSizeData(), m_customFirmware);
-        //uniqueMemoryAddresses = reader->getUniqueMemoryAddresses();
-        //if(uniqueMemoryAddresses.isEmpty())
-            //doThisTaskNext = NoChecksNeeded;
-        //else if(m_customFirmware)
-            //doThisTaskNext = SetupNMIData;
-        doThisTaskNext = NoChecksNeeded;
+        uniqueMemoryAddresses = reader->getUniqueMemoryAddresses();
     }
     //qDebug() << frameQueue.size();
 }
@@ -514,8 +507,14 @@ void ra2snes::onUsb2SnesStateChanged()
                     break;
             case GetConsoleAddresses:
                 //qDebug() << "get addresses";
-                doThisTaskNext = GetConsoleInfo;
                 //qDebug() << "PT" << programTime << "VT" << vgetTime;
+                if(uniqueMemoryAddresses.empty())
+                {
+                    doThisTaskNext = NoChecksNeeded;
+                    usb2snes->infos();
+                    break;
+                }
+                doThisTaskNext = GetConsoleInfo;
                 usb2snes->getAddresses(uniqueMemoryAddresses);
                 programTime = frameTimer->elapsed();
                 if(programTime + vgetTime > 15)

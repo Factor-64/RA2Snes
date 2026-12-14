@@ -12,6 +12,12 @@ MemoryReader::MemoryReader(QObject *parent) : QObject(parent) {
     oldRP = {};
     uniqueMemoryAddresses.clear();
     achievementTriggers.clear();
+    uniqueAddresses.clear();
+    addressesSeenFrames.clear();
+    addressesSeenSizes.clear();
+    cfw = false;
+    rebuildUMA = false;
+    currentFrame = 0;
     achievementModel = AchievementModel::instance();
     raclient = RAClient::instance();
 }
@@ -19,7 +25,11 @@ MemoryReader::MemoryReader(QObject *parent) : QObject(parent) {
 void MemoryReader::initTriggers(const QString& richPresence, const unsigned int& ramSize, const bool customFirmware)
 {
     auto achievements = achievementModel->getAchievements();
-    uniqueMemoryAddresses.clear();
+    uniqueAddresses.clear();
+    addressesSeenFrames.clear();
+    addressesSeenSizes.clear();
+    cfw = customFirmware;
+    currentFrame = 0;
     for (auto it = achievementTriggers.begin(); it != achievementTriggers.end(); ++it)
         free(it.value());
 
@@ -33,6 +43,7 @@ void MemoryReader::initTriggers(const QString& richPresence, const unsigned int&
     constexpr uint32_t WRAM_SIZE = 256 * 1024;
     mem.size = WRAM_SIZE + ramSize;
     mem.ram = new uint8_t[mem.size];
+    sram_size = ramSize;
 
     if(mem_richpresence != nullptr)
     {
@@ -44,7 +55,6 @@ void MemoryReader::initTriggers(const QString& richPresence, const unsigned int&
     rpState = 0;
     oldRP = {};
 
-    QMap<unsigned int, unsigned int> uniqueAddresses;
     for (int i = 0; i < achievements.size(); ++i)
     {
         const AchievementInfo& achievement = achievements[i];
@@ -126,41 +136,38 @@ void MemoryReader::initTriggers(const QString& richPresence, const unsigned int&
         }
     }
 
-    //unsigned int total = 0;
+    buildUniqueMemoryAddresses();
+}
+
+void MemoryReader::buildUniqueMemoryAddresses()
+{
+    uniqueMemoryAddresses.clear();
     for(auto it = uniqueAddresses.begin(); it != uniqueAddresses.end(); ++it)
     {
         uint addr = (it.key() > 0x1FFFF)
-        ? (it.key() % ramSize) + 0xE00000
+        ? (it.key() % sram_size) + 0xE00000
         : it.key() + 0xF50000;
         uniqueMemoryAddresses.append(qMakePair(addr, it.value()));
-        //total += it.value();
     }
-    //qDebug() << uniqueMemoryAddresses << uniqueMemoryAddresses.size();
-    //qDebug() << uniqueMemoryAddresses << uniqueMemoryAddresses.size() << total;
-    //qDebug() << uniqueMemoryAddresses.size() << total;
 
-    if(customFirmware)
+    std::sort(uniqueMemoryAddresses.begin(), uniqueMemoryAddresses.end(), [](const auto& a, const auto& b){
+        return a.first < b.first;
+    });
+
+    if(cfw)
     {
         unsigned int amount = 4;
-        while(uniqueMemoryAddresses.size() > 256)
+        while(uniqueMemoryAddresses.size() > 256 && amount < 512)
         {
             mergeAddresses(amount);
             amount += 4;
         }
     }
     else
-        mergeAddresses(255);
-
-    /*total = 0;
-    for (int i = 0; i < uniqueMemoryAddresses.size(); ++i)
     {
-        total += uniqueMemoryAddresses[i].second;
+        mergeAddresses(255);
     }
-    qDebug() << uniqueMemoryAddresses << uniqueMemoryAddresses.size() << total;*/
-    //qDebug() << uniqueMemoryAddresses << uniqueMemoryAddresses.size();
-    //qDebug() << uniqueMemoryAddresses.size() << total;
-
-    //remapTriggerAddresses(false);
+    rebuildUMA = false;
 }
 
 void MemoryReader::mergeAddresses(unsigned int blockSize)
@@ -187,6 +194,34 @@ void MemoryReader::mergeAddresses(unsigned int blockSize)
     }
 }
 
+void MemoryReader::checkAddresses()
+{
+    constexpr uint TIME_OUT = 60;
+
+    for (auto it = addressesSeenSizes.begin(); it != addressesSeenSizes.end();)
+    {
+        const unsigned int addr = it.key();
+        const unsigned int addressSize = uniqueAddresses.value(addr, 0);
+
+        if(addressSize != it.value())
+        {
+            uniqueAddresses[addr] = it.value();
+            rebuildUMA = true;
+        }
+
+        if(currentFrame - addressesSeenFrames.value(addr) >= TIME_OUT)
+        {
+            uniqueAddresses.remove(addr);
+            addressesSeenFrames.remove(addr);
+
+            it = addressesSeenSizes.erase(it);
+            rebuildUMA = true;
+            continue;
+        }
+        ++it;
+    }
+}
+
 QList<QPair<unsigned int, unsigned int>> MemoryReader::getUniqueMemoryAddresses()
 {
     return uniqueMemoryAddresses;
@@ -197,8 +232,23 @@ static uint32_t peekb(uint32_t address, memory_t* memory) {
     return address < memory->size ? memory->ram[address] : 0;
 }
 
-static uint32_t peek(uint32_t address, uint32_t num_bytes, void* ud) {
-    memory_t* memory = (memory_t*)ud;
+uint32_t MemoryReader::peek(uint32_t address, uint32_t num_bytes, void* ud) {
+    auto* reader = static_cast<MemoryReader*>(ud);
+    memory_t* memory = &reader->mem;
+
+    auto it = reader->uniqueAddresses.find(address);
+    if(it == reader->uniqueAddresses.end())
+    {
+        reader->rebuildUMA = true;
+        reader->uniqueAddresses[address] = num_bytes;
+    }
+    else if(it.value() < num_bytes)
+    {
+        reader->rebuildUMA = true;
+        reader->uniqueAddresses[address] = num_bytes;
+    }
+    reader->addressesSeenSizes[address] = qMax(reader->addressesSeenSizes.value(address), num_bytes);
+    reader->addressesSeenFrames[address] = reader->currentFrame;
 
     switch (num_bytes) {
     case 1: return peekb(address, memory);
@@ -256,7 +306,7 @@ void MemoryReader::writeMemory(QByteArray& data)
     if(mem_richpresence != nullptr)
     {
         std::array<char, 256> output{};
-        int new_state = rc_evaluate_richpresence(&mem_richpresence->richpresence, output.data(), output.size(), peek, &mem, nullptr);
+        int new_state = rc_evaluate_richpresence(&mem_richpresence->richpresence, output.data(), output.size(), MemoryReader::peek, this, nullptr);
         if(std::strcmp(output.data(), oldRP.data()) != 0 || rpState != new_state)
         {
             oldRP = output;
@@ -268,16 +318,13 @@ void MemoryReader::writeMemory(QByteArray& data)
 
 bool MemoryReader::processFrames(uint frames)
 {
-    //qDebug() << "DATA SIZE:" << data.size();
-    //qDebug() << data.toHex(' ');
-
-    //bool update = false;
     achievementTriggers.removeIf([](const auto& it) {
         return it.value() == nullptr;
     });
 
     while(frames-- > 0)
     {
+        ++currentFrame;
         QList<unsigned int> ids;
         for (auto it = achievementTriggers.begin(); it != achievementTriggers.end(); ++it)
         {
@@ -287,10 +334,7 @@ bool MemoryReader::processFrames(uint frames)
 
             int old_state = trigger->state;
             uint32_t old_measured_value = trigger->measured_value;
-            //trigger->state = RC_TRIGGER_STATE_ACTIVE;
-            int new_state = rc_evaluate_trigger(trigger, peek, &mem, nullptr);
-            //rc_test_trigger(trigger, peek, &mem, nullptr);
-            //int new_state = trigger->state;
+            int new_state = rc_evaluate_trigger(trigger, MemoryReader::peek, this, nullptr);
 
             if (trigger->measured_value != old_measured_value &&
                 old_measured_value != RC_MEASURED_UNKNOWN &&
@@ -318,7 +362,6 @@ bool MemoryReader::processFrames(uint frames)
             {
             case RC_TRIGGER_STATE_TRIGGERED: {
                 raclient->awardAchievement(it.key(), QDateTime::currentDateTime());
-                //update = true;
                 ids.append(it.key());
                 break;
             }
@@ -333,16 +376,31 @@ bool MemoryReader::processFrames(uint frames)
 
         for (auto id : ids)
         {
-            /*if(customFirmware)
-                update |= decrementAddressCounts(achievementTriggers[id]->memrefs);
-            else
-                update = true;*/
             free(achievementTriggers[id]);
             achievementTriggers.remove(id);
         }
     }
+    if(achievementTriggers.empty())
+    {
+        uniqueMemoryAddresses.clear();
+        return true;
+    }
+    if(currentFrame & 63)
+    {
+        qDebug() << "CHECKING";
+        checkAddresses();
+        qDebug() << "UMA?" << rebuildUMA;
+    }
+    if(rebuildUMA)
+    {
+        qDebug() << "REBUILDING";
+        qDebug() << "BEFORE" << uniqueMemoryAddresses;
+        buildUniqueMemoryAddresses();
+        qDebug() << "AFTER" << uniqueMemoryAddresses;
+        return true;
+    }
 
-    return achievementTriggers.empty();
+    return false;
 }
 
 void MemoryReader::resetRuntimeData()

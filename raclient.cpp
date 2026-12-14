@@ -687,7 +687,7 @@ void RAClient::sendGameData()
 {
     QJsonObject gameData;
     gameData["title"] = gameinfo_model->title();
-    gameData["id"] = (int)gameinfo_model->id();
+    gameData["id"] = static_cast<int>(gameinfo_model->id());
     gameData["image_icon_url"] = gameinfo_model->image_icon_url().toString();
     gameData["game_link"] = gameinfo_model->game_link().toString();
     gameData["console"] = gameinfo_model->console();
@@ -695,10 +695,10 @@ void RAClient::sendGameData()
     gameData["mastered"] = gameinfo_model->mastered();
     gameData["beaten"] = gameinfo_model->beaten();
     gameData["point_total"] = gameinfo_model->point_total();
-    gameData["missable_count"] = (int)gameinfo_model->missable_count();
+    gameData["missable_count"] = static_cast<int>(gameinfo_model->missable_count());
     gameData["point_count"] = gameinfo_model->point_count();
     gameData["achievement_count"] = achievement_model->rowCount() - warning;
-    gameData["completion_count"] = (int)gameinfo_model->completion_count();
+    gameData["completion_count"] = static_cast<int>(gameinfo_model->completion_count());
     gameData["timestamp"] = QDateTime::currentDateTime().toString(Qt::ISODate);
 
     sendToWebSocket("game_data", gameData);
