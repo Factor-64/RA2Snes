@@ -1067,6 +1067,6 @@ ra2snes::~ra2snes()
         richTimer->stop();
     if(checkTimer->isActive())
         checkTimer->stop();
-    delete reader;
+    delete frameTimer;
     delete usb2snes;
 }

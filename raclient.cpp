@@ -597,6 +597,7 @@ bool RAClient::isGameMastered()
 
 void RAClient::initWebSocket()
 {
+    if(m_closing) return;
     QUrl url = "ws://" + wsIP + ":" + QString::number(wsPort);
     //qDebug() << "Attempting WebSocket connection to:" << url;
     webSocket.open(url);
@@ -606,6 +607,7 @@ void RAClient::initWebSocket()
 
 void RAClient::closeWebSocket()
 {
+    if(m_closing) return;
     //qDebug() << "OBS WebSocket Closed";
     m_wsQueue.clear();
     if(m_wsTimer->isActive())
@@ -631,7 +633,6 @@ void RAClient::onWebSocketDisconnected()
     {
         if(m_reconnectTimer->isActive())
             m_reconnectTimer->stop();
-        m_closing = false;
         return;
     }
 
@@ -663,6 +664,7 @@ void RAClient::sendToWebSocket(const QString& eventType, const QJsonObject& data
 
 void RAClient::processWebSocketQueue()
 {
+    qDebug() << "processWebSocketQueue";
     if(webSocket.state() != QAbstractSocket::ConnectedState || m_wsQueue.isEmpty())
     {
         m_wsTimer->stop();
@@ -733,14 +735,9 @@ int RAClient::getWebSocketPort() const
 RAClient::~RAClient()
 {
     m_closing = true;
+    disconnect(&webSocket, nullptr, this, nullptr);
     if (m_wsTimer->isActive())
         m_wsTimer->stop();
     if (m_reconnectTimer->isActive())
         m_reconnectTimer->stop();
-
-    webSocket.close();
-
-    webSocket.disconnect(this);
-
-    webSocket.deleteLater();
 }

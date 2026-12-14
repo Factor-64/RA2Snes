@@ -183,7 +183,7 @@ Rectangle {
             Layout.fillWidth: true
             implicitHeight:
             {
-                if(Ra2snes.richPresence != "")
+                if(Ra2snes.richPresence !== "")
                      62 + rich.height;
                 else 52;
             }

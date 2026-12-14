@@ -5,7 +5,8 @@
 //#include <QDebug>
 
 MemoryReader::MemoryReader(QObject *parent) : QObject(parent) {
-    mem_richpresence = nullptr;
+    mem_richpresence.parseBuffer = nullptr;
+    mem_richpresence.data = nullptr;
     mem.ram = nullptr;
     mem.size = 0;
     rpState = 0;
@@ -28,7 +29,10 @@ void MemoryReader::initTriggers(const QString& richPresence, const unsigned int&
     cfw = customFirmware;
     currentFrame = 0;
     for (auto it = achievementTriggers.begin(); it != achievementTriggers.end(); ++it)
-        free(it.value());
+    {
+        free(it.value().parseBuffer);
+        free(it.value().triggerData);
+    }
 
     if (mem.ram != nullptr)
     {
@@ -42,10 +46,12 @@ void MemoryReader::initTriggers(const QString& richPresence, const unsigned int&
     mem.ram = new uint8_t[mem.size];
     sram_size = ramSize;
 
-    if(mem_richpresence != nullptr)
+    if(mem_richpresence.parseBuffer != nullptr && mem_richpresence.data != nullptr)
     {
-        free(mem_richpresence);
-        mem_richpresence = nullptr;
+        free(mem_richpresence.data);
+        free(mem_richpresence.parseBuffer);
+        mem_richpresence.parseBuffer = nullptr;
+        mem_richpresence.data = nullptr;
     }
 
     achievementTriggers.clear();
@@ -84,7 +90,11 @@ void MemoryReader::initTriggers(const QString& richPresence, const unsigned int&
         mem_trigger->trigger = *trigger;
         mem_trigger->memrefs = *memrefs;
 
-        achievementTriggers[achievement.id] = mem_trigger;
+        TriggerData tdata;
+        tdata.parseBuffer = trigger_buffer;
+        tdata.triggerData = mem_trigger;
+
+        achievementTriggers.insert(achievement.id, tdata);
 
         rc_memref_list_t* memref_list = &mem_trigger->memrefs.memrefs;
         buildUniqueAddresses(memref_list);
@@ -101,15 +111,16 @@ void MemoryReader::initTriggers(const QString& richPresence, const unsigned int&
         {
             char* buffer;
             buffer = (char*)malloc(size + 4);
-            mem_richpresence = (rc_richpresence_with_memrefs_t*)malloc(sizeof(rc_richpresence_with_memrefs_t));
+            mem_richpresence.data = (rc_richpresence_with_memrefs_t*)malloc(sizeof(rc_richpresence_with_memrefs_t));
             rc_richpresence_t* richpresence = rc_parse_richpresence(buffer, script, nullptr, 0);
             rc_memrefs_t* memrefs = rc_richpresence_get_memrefs(richpresence);
-            mem_richpresence->memrefs = *memrefs;
-            mem_richpresence->richpresence = *richpresence;
-            rc_memref_list_t* memref_list = &mem_richpresence->memrefs.memrefs;
+            mem_richpresence.data->memrefs = *memrefs;
+            mem_richpresence.data->richpresence = *richpresence;
+            rc_memref_list_t* memref_list = &mem_richpresence.data->memrefs.memrefs;
             buildUniqueAddresses(memref_list);
-            rc_modified_memref_list_t* modified_list = &mem_richpresence->memrefs.modified_memrefs;
+            rc_modified_memref_list_t* modified_list = &mem_richpresence.data->memrefs.modified_memrefs;
             buildUniqueAddresses(modified_list);
+            mem_richpresence.parseBuffer = buffer;
         }
     }
 
@@ -162,15 +173,15 @@ void MemoryReader::rebuildUniqueAddresses()
     uniqueAddresses.clear();
     for(auto it = achievementTriggers.begin(); it != achievementTriggers.end(); ++it)
     {
-        auto* entry = it.value();
+        auto* entry = it.value().triggerData;
         rc_memref_list_t* memref_list = &entry->memrefs.memrefs;
         buildUniqueAddresses(memref_list);
         rc_modified_memref_list_t* modified_list = &entry->memrefs.modified_memrefs;
         buildUniqueAddresses(modified_list);
     }
-    rc_memref_list_t* memref_list = &mem_richpresence->memrefs.memrefs;
+    rc_memref_list_t* memref_list = &mem_richpresence.data->memrefs.memrefs;
     buildUniqueAddresses(memref_list);
-    rc_modified_memref_list_t* modified_list = &mem_richpresence->memrefs.modified_memrefs;
+    rc_modified_memref_list_t* modified_list = &mem_richpresence.data->memrefs.modified_memrefs;
     buildUniqueAddresses(modified_list);
     buildUniqueMemoryAddresses();
     //qDebug() << "AFTER UA" << uniqueAddresses;
@@ -328,10 +339,10 @@ void MemoryReader::writeMemory(QByteArray& data)
         total += size;
     }
 
-    if(mem_richpresence != nullptr)
+    if(mem_richpresence.data != nullptr && mem_richpresence.parseBuffer != nullptr)
     {
         std::array<char, 256> output{};
-        int new_state = rc_evaluate_richpresence(&mem_richpresence->richpresence, output.data(), output.size(), MemoryReader::peek, this, nullptr);
+        int new_state = rc_evaluate_richpresence(&mem_richpresence.data->richpresence, output.data(), output.size(), MemoryReader::peek, this, nullptr);
         if(std::strcmp(output.data(), oldRP.data()) != 0 || rpState != new_state)
         {
             oldRP = output;
@@ -343,10 +354,6 @@ void MemoryReader::writeMemory(QByteArray& data)
 
 bool MemoryReader::processFrames(uint frames)
 {
-    achievementTriggers.removeIf([](const auto& it) {
-        return it.value() == nullptr;
-    });
-
     bool rebuild = false;
     while(frames-- > 0)
     {
@@ -354,7 +361,7 @@ bool MemoryReader::processFrames(uint frames)
         QList<unsigned int> ids;
         for (auto it = achievementTriggers.begin(); it != achievementTriggers.end(); ++it)
         {
-            auto* entry = it.value();
+            auto* entry = it.value().triggerData;
 
             rc_trigger_t* trigger = &entry->trigger;
 
@@ -402,7 +409,9 @@ bool MemoryReader::processFrames(uint frames)
 
         for (auto id : ids)
         {
-            free(achievementTriggers[id]);
+            auto& data = achievementTriggers[id];
+            free(data.triggerData);
+            free(data.parseBuffer);
             achievementTriggers.remove(id);
             rebuild = true;
         }
@@ -434,19 +443,40 @@ void MemoryReader::resetRuntimeData()
 {
     for (auto it = achievementTriggers.begin(); it != achievementTriggers.end();)
     {
-        auto* entry = it.value();
-        if(!entry)
+        if(it.value().triggerData != nullptr && it.value().parseBuffer != nullptr)
         {
             it = achievementTriggers.erase(it);
             continue;
         }
+        auto* entry = it.value().triggerData;
         rc_trigger_t* trigger = &entry->trigger;
         rc_reset_trigger(trigger);
         ++it;
     }
 
-    if(mem_richpresence != nullptr)
+    if(mem_richpresence.parseBuffer != nullptr && mem_richpresence.data != nullptr)
     {
-        rc_reset_richpresence(&mem_richpresence->richpresence);
+        rc_reset_richpresence(&mem_richpresence.data->richpresence);
     }
+}
+
+MemoryReader::~MemoryReader()
+{
+    for (auto it = achievementTriggers.begin(); it != achievementTriggers.end(); ++it)
+    {
+        free(it.value().triggerData);
+        free(it.value().parseBuffer);
+    }
+
+    achievementTriggers.clear();
+
+    if(mem_richpresence.parseBuffer != nullptr && mem_richpresence.data != nullptr)
+    {
+        free(mem_richpresence.data);
+        free(mem_richpresence.parseBuffer);
+        mem_richpresence.parseBuffer = nullptr;
+        mem_richpresence.data = nullptr;
+    }
+
+    delete[] mem.ram;
 }

@@ -24,6 +24,17 @@ signals:
     void updateRichPresence(const QString& status);
 
 private:
+    struct TriggerData
+    {
+        void* parseBuffer;
+        rc_trigger_with_memrefs_t* triggerData;
+    };
+    struct RichPresenceData
+    {
+        void* parseBuffer;
+        rc_richpresence_with_memrefs_t* data;
+    };
+    ~MemoryReader();
     void setAchievementInfo(const unsigned int& id, const AchievementInfoType& infotype, const int& value);
     bool decrementAddressCounts(rc_memrefs_t &memrefs);
     void remapTriggerAddresses(bool modified);
@@ -36,10 +47,10 @@ private:
     QList<QPair<unsigned int, unsigned int>> uniqueMemoryAddresses;
     QMap<unsigned int, unsigned int> uniqueAddresses;
     QMap<unsigned int, unsigned int> addressesSeenSizes;
-    QMap<unsigned int, rc_trigger_with_memrefs_t*> achievementTriggers;
+    QMap<unsigned int, TriggerData> achievementTriggers;
     AchievementModel* achievementModel;
     RAClient* raclient;
-    rc_richpresence_with_memrefs_t* mem_richpresence;
+    RichPresenceData mem_richpresence;
     std::array<char, 256> oldRP{};
     int rpState{};
     memory_t mem;
