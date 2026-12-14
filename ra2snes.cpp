@@ -471,8 +471,8 @@ void ra2snes::onRequestError(const bool& net, const QString& request, const QStr
 
 void ra2snes::onUsb2SnesStateChanged()
 {
-    //qDebug() << "Task Finished: " << doThisTaskNext;
-    //qDebug() << "State: " << usb2snes->state();
+    qDebug() << "Task Finished: " << doThisTaskNext;
+    qDebug() << "State: " << usb2snes->state();
     //qDebug() << "Reset? " << reset;
     if(crashTimer->isActive())
         crashTimer->stop();
@@ -515,7 +515,6 @@ void ra2snes::onUsb2SnesStateChanged()
                     break;
                 }
                 doThisTaskNext = GetConsoleInfo;
-                usb2snes->getAddresses(uniqueMemoryAddresses);
                 programTime = frameTimer->elapsed();
                 if(programTime + vgetTime > 15)
                 {
