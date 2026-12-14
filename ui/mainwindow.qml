@@ -42,7 +42,7 @@ ApplicationWindow {
     }
 
     Shortcut {
-        sequences: [StandardKey.FullScreen]
+        sequences: [StandardKey.FullScreen, "F11"]
         onActivated: {
             mainWindow.toggleFullScreen();
         }

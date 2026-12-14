@@ -11,7 +11,7 @@ ApplicationWindow {
     title: "RA2Snes - Icons"
 
     Shortcut {
-        sequences: [StandardKey.FullScreen]
+        sequences: [StandardKey.FullScreen, "F11"]
         onActivated: {
             if (icons.visibility === Window.FullScreen)
                 icons.visibility = Window.Windowed

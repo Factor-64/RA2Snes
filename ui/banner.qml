@@ -12,7 +12,7 @@ ApplicationWindow {
     title: "RA2Snes - Banner"
 
     Shortcut {
-        sequences: [StandardKey.FullScreen]
+        sequences: [StandardKey.FullScreen, "F11"]
         onActivated: {
             if (banner.visibility === Window.FullScreen)
                 banner.visibility = Window.Windowed
