@@ -29,11 +29,13 @@ private:
     void remapTriggerAddresses(bool modified);
     void mergeAddresses(const unsigned int blockSize);
     void buildUniqueMemoryAddresses();
+    void buildUniqueAddresses(rc_memref_list_t* memref_list);
+    void buildUniqueAddresses(rc_modified_memref_list_t* memref_list);
+    void rebuildUniqueAddresses();
     void checkAddresses();
     QList<QPair<unsigned int, unsigned int>> uniqueMemoryAddresses;
     QMap<unsigned int, unsigned int> uniqueAddresses;
     QMap<unsigned int, unsigned int> addressesSeenSizes;
-    QMap<unsigned int, unsigned int> addressesSeenFrames;
     QMap<unsigned int, rc_trigger_with_memrefs_t*> achievementTriggers;
     AchievementModel* achievementModel;
     RAClient* raclient;

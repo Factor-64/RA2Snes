@@ -13,7 +13,6 @@ MemoryReader::MemoryReader(QObject *parent) : QObject(parent) {
     uniqueMemoryAddresses.clear();
     achievementTriggers.clear();
     uniqueAddresses.clear();
-    addressesSeenFrames.clear();
     addressesSeenSizes.clear();
     cfw = false;
     rebuildUMA = false;
@@ -26,7 +25,6 @@ void MemoryReader::initTriggers(const QString& richPresence, const unsigned int&
 {
     auto achievements = achievementModel->getAchievements();
     uniqueAddresses.clear();
-    addressesSeenFrames.clear();
     addressesSeenSizes.clear();
     cfw = customFirmware;
     currentFrame = 0;
@@ -90,19 +88,9 @@ void MemoryReader::initTriggers(const QString& richPresence, const unsigned int&
         achievementTriggers[achievement.id] = mem_trigger;
 
         rc_memref_list_t* memref_list = &mem_trigger->memrefs.memrefs;
-        for (; memref_list; memref_list = memref_list->next)
-        {
-            rc_memref_t* memref = memref_list->items;
-            const rc_memref_t* memref_end = memref + memref_list->count;
-
-            for (; memref < memref_end; ++memref)
-            {
-                unsigned int requiredSize = memref->value.size + 1;
-                unsigned int &entry = uniqueAddresses[memref->address];
-                if (entry < requiredSize)
-                    entry = requiredSize;
-            }
-        }
+        buildUniqueAddresses(memref_list);
+        rc_modified_memref_list_t* modified_list = &mem_trigger->memrefs.modified_memrefs;
+        buildUniqueAddresses(modified_list);
     }
 
     if(!richPresence.isEmpty())
@@ -120,23 +108,73 @@ void MemoryReader::initTriggers(const QString& richPresence, const unsigned int&
             mem_richpresence->memrefs = *memrefs;
             mem_richpresence->richpresence = *richpresence;
             rc_memref_list_t* memref_list = &mem_richpresence->memrefs.memrefs;
-            for (; memref_list; memref_list = memref_list->next)
-            {
-                rc_memref_t* memref = memref_list->items;
-                const rc_memref_t* memref_end = memref + memref_list->count;
-
-                for (; memref < memref_end; ++memref)
-                {
-                    unsigned int requiredSize = memref->value.size + 1;
-                    unsigned int &entry = uniqueAddresses[memref->address];
-                    if (entry < requiredSize)
-                        entry = requiredSize;
-                }
-            }
+            buildUniqueAddresses(memref_list);
+            rc_modified_memref_list_t* modified_list = &mem_richpresence->memrefs.modified_memrefs;
+            buildUniqueAddresses(modified_list);
         }
     }
 
     buildUniqueMemoryAddresses();
+}
+
+void MemoryReader::buildUniqueAddresses(rc_memref_list_t* memref_list)
+{
+    do {
+        rc_memref_t* memref = memref_list->items;
+        const rc_memref_t* memref_stop = memref + memref_list->count;
+        uint32_t value;
+
+        for (; memref < memref_stop; ++memref) {
+            if (memref->value.type == RC_VALUE_TYPE_NONE)
+                continue;
+
+            unsigned int requiredSize = memref->value.size + 1;
+            unsigned int &entry = uniqueAddresses[memref->address];
+            if (entry < requiredSize)
+                entry = requiredSize;
+        }
+
+        memref_list = memref_list->next;
+    } while (memref_list);
+}
+
+void MemoryReader::buildUniqueAddresses(rc_modified_memref_list_t* modified_memref_list)
+{
+    if (modified_memref_list->count) {
+        do {
+            rc_modified_memref_t* modified_memref = modified_memref_list->items;
+            const rc_modified_memref_t* modified_memref_stop = modified_memref + modified_memref_list->count;
+
+            for (; modified_memref < modified_memref_stop; ++modified_memref) {
+                unsigned int requiredSize = modified_memref->memref.value.size + 1;
+                unsigned int &entry = uniqueAddresses[modified_memref->memref.address];
+                if (entry < requiredSize)
+                    entry = requiredSize;
+            }
+
+            modified_memref_list = modified_memref_list->next;
+        } while (modified_memref_list);
+    }
+}
+
+void MemoryReader::rebuildUniqueAddresses()
+{
+    qDebug() << "BEFORE UA" << uniqueAddresses;
+    uniqueAddresses.clear();
+    for(auto it = achievementTriggers.begin(); it != achievementTriggers.end(); ++it)
+    {
+        auto* entry = it.value();
+        rc_memref_list_t* memref_list = &entry->memrefs.memrefs;
+        buildUniqueAddresses(memref_list);
+        rc_modified_memref_list_t* modified_list = &entry->memrefs.modified_memrefs;
+        buildUniqueAddresses(modified_list);
+    }
+    rc_memref_list_t* memref_list = &mem_richpresence->memrefs.memrefs;
+    buildUniqueAddresses(memref_list);
+    rc_modified_memref_list_t* modified_list = &mem_richpresence->memrefs.modified_memrefs;
+    buildUniqueAddresses(modified_list);
+    buildUniqueMemoryAddresses();
+    qDebug() << "AFTER UA" << uniqueAddresses;
 }
 
 void MemoryReader::buildUniqueMemoryAddresses()
@@ -196,8 +234,6 @@ void MemoryReader::mergeAddresses(unsigned int blockSize)
 
 void MemoryReader::checkAddresses()
 {
-    constexpr uint TIME_OUT = 60;
-
     for (auto it = addressesSeenSizes.begin(); it != addressesSeenSizes.end();)
     {
         const unsigned int addr = it.key();
@@ -207,16 +243,6 @@ void MemoryReader::checkAddresses()
         {
             uniqueAddresses[addr] = it.value();
             rebuildUMA = true;
-        }
-
-        if(currentFrame - addressesSeenFrames.value(addr) >= TIME_OUT)
-        {
-            uniqueAddresses.remove(addr);
-            addressesSeenFrames.remove(addr);
-
-            it = addressesSeenSizes.erase(it);
-            rebuildUMA = true;
-            continue;
         }
         ++it;
     }
@@ -248,7 +274,6 @@ uint32_t MemoryReader::peek(uint32_t address, uint32_t num_bytes, void* ud) {
         reader->uniqueAddresses[address] = num_bytes;
     }
     reader->addressesSeenSizes[address] = qMax(reader->addressesSeenSizes.value(address), num_bytes);
-    reader->addressesSeenFrames[address] = reader->currentFrame;
 
     switch (num_bytes) {
     case 1: return peekb(address, memory);
@@ -322,6 +347,7 @@ bool MemoryReader::processFrames(uint frames)
         return it.value() == nullptr;
     });
 
+    bool rebuild = false;
     while(frames-- > 0)
     {
         ++currentFrame;
@@ -378,6 +404,7 @@ bool MemoryReader::processFrames(uint frames)
         {
             free(achievementTriggers[id]);
             achievementTriggers.remove(id);
+            rebuild = true;
         }
     }
     if(achievementTriggers.empty())
@@ -385,18 +412,21 @@ bool MemoryReader::processFrames(uint frames)
         uniqueMemoryAddresses.clear();
         return true;
     }
+    if(rebuild)
+    {
+        rebuildUniqueAddresses();
+        return true;
+    }
     if(currentFrame & 63)
     {
-        qDebug() << "CHECKING";
         checkAddresses();
-        qDebug() << "UMA?" << rebuildUMA;
     }
     if(rebuildUMA)
     {
         qDebug() << "REBUILDING";
-        qDebug() << "BEFORE" << uniqueMemoryAddresses;
+        qDebug() << "BEFORE UMA" << uniqueMemoryAddresses;
         buildUniqueMemoryAddresses();
-        qDebug() << "AFTER" << uniqueMemoryAddresses;
+        qDebug() << "AFTER UMA" << uniqueMemoryAddresses;
         return true;
     }
 
